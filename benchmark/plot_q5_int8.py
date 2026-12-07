@@ -172,7 +172,7 @@ def plot_q5_multibatch_latency(struct_csv: str, out_dir: str) -> str:
     gpu_str25_bs16 = float(rows[2]["latency_gpu_bs16_ms"])
     gpu_str25_pct16 = gpu_str25_bs16 / gpu_base_bs16 * 100.0
     ax_gpu.annotate(
-        f"{gpu_str25_pct16:.0f}% ({gpu_str25_bs16:.2f} ms)\nnon-pow2 channels",
+        f"{gpu_str25_pct16:.0f}% ({gpu_str25_bs16:.2f} ms)\nnon-pow2 channels (hyp.)",
         xy=(x[1], gpu_str25_pct16),
         xytext=(x[1] + 0.16, 131.0),
         ha="left",
