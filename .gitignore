@@ -19,3 +19,7 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# Smoke-test outputs (never commit; see benchmark/README.md 4.2, training/README.md, pruning/smoke_test.py)
+results/_smoke*
+/ck/

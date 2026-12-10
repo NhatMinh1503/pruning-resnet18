@@ -4,7 +4,9 @@ Owner: Hoa.  Reads results/bn_aware.csv and results/bn_aware_stages.csv;
 writes results/figures/q2_bn_aware.png.
 
     python pruning/plot_bn_aware.py
+    python pruning/plot_bn_aware.py --out-dir /tmp/figs   # smoke test: leave results/ untouched
 """
+import argparse
 import os
 
 import matplotlib
@@ -32,9 +34,18 @@ def style(ax):
     ax.tick_params(colors=MUTED, labelsize=8)
 
 
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--results-dir", default=R, help="folder with the input CSVs (default: results/)")
+    p.add_argument("--out-dir", default=os.path.join(R, "figures"),
+                   help="folder for the PNG (default: results/figures/)")
+    return p.parse_args()
+
+
 def main():
-    d = pd.read_csv(os.path.join(R, "bn_aware.csv"))
-    st = pd.read_csv(os.path.join(R, "bn_aware_stages.csv"))
+    args = parse_args()
+    d = pd.read_csv(os.path.join(args.results_dir, "bn_aware.csv"))
+    st = pd.read_csv(os.path.join(args.results_dir, "bn_aware_stages.csv"))
     panels = [("global", "Global (unstructured)", "sparsity"),
               ("local", "Local (unstructured)", "sparsity"),
               ("structured", "Structured (channels)", "inner-channel ratio")]
@@ -78,7 +89,8 @@ def main():
     fig.suptitle("Ranking by |w| vs by BN-folded weight |w|·|γ|/σ (no fine-tune, BN re-calibrated), "
                  "ResNet-18 / CIFAR-10", fontsize=11, color=INK, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0.07, 1, 0.95))
-    out = os.path.join(R, "figures", "q2_bn_aware.png")
+    out = os.path.join(args.out_dir, "q2_bn_aware.png")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out)
     print(f"Wrote {out}")
 
