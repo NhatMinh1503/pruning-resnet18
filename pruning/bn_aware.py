@@ -66,6 +66,7 @@ layer4 attract most of the pruning.
 Usage
 -----
     python pruning/bn_aware.py --checkpoint {CK}/resnet18_baseline.pt --data-dir /content/data
+    python pruning/bn_aware.py --checkpoint ... --train-batches 2,3,4   # same calib images as the CSVs
     python pruning/bn_aware.py --random-init --smoke     # pipeline test, fake data
 """
 import argparse
@@ -207,6 +208,9 @@ def parse_args():
     p.add_argument("--check-magnitude-iter", action="store_true",
                    help="also run magnitude + iterative and check the mask equals one-shot")
     p.add_argument("--csv", default=os.path.join(REPO_ROOT, "results", "bn_aware.csv"))
+    p.add_argument("--train-batches", default=None,
+                   help="calibration pool = only these data_batch files, e.g. 2,3,4 "
+                        "(reproduces the committed CSVs exactly; default: all 5)")
     p.add_argument("--smoke", action="store_true", help="fake data")
     return p.parse_args()
 
@@ -221,7 +225,8 @@ def main():
         load_weights(base, args.checkpoint)
     base.eval()
 
-    train_set, test_set = get_datasets(args.data_dir, args.smoke, aug=True)
+    batches = args.train_batches.split(",") if args.train_batches else None
+    train_set, test_set = get_datasets(args.data_dir, args.smoke, aug=True, train_batches=batches)
     test_loader = torch.utils.data.DataLoader(test_set, batch_size=256, shuffle=False)
     n_calib = min(args.n_calib, len(train_set))
     cal = calib_loader(train_set, n_calib)
