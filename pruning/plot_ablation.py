@@ -3,7 +3,9 @@
 Owner: Hoa.  Reads results/ablation_stages.csv; writes results/figures/q2_stage_ablation.png.
 
     python pruning/plot_ablation.py
+    python pruning/plot_ablation.py --out-dir /tmp/figs   # smoke test: leave results/ untouched
 """
+import argparse
 import os
 
 import matplotlib
@@ -18,8 +20,17 @@ LIGHT, DARK = "#86b6ef", "#1c5cab"  # 80% / 90% (ordinal ramp)
 INK, MUTED, GRID = "#2b2b2b", "#6b6b6b", "#e6e6e3"
 
 
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--results-dir", default=R, help="folder with the input CSVs (default: results/)")
+    p.add_argument("--out-dir", default=os.path.join(R, "figures"),
+                   help="folder for the PNG (default: results/figures/)")
+    return p.parse_args()
+
+
 def main():
-    df = pd.read_csv(os.path.join(R, "ablation_stages.csv"))
+    args = parse_args()
+    df = pd.read_csv(os.path.join(args.results_dir, "ablation_stages.csv"))
     base = float(df.query("config == 'baseline'").acc_raw.iloc[0])
     stages = ["layer1", "layer2", "layer3", "layer4"]
     fig, ax = plt.subplots(figsize=(7.5, 4.2), dpi=150)
@@ -48,7 +59,8 @@ def main():
     ax.set_axisbelow(True)
     ax.legend(frameon=False, fontsize=8, loc="lower left")
     fig.tight_layout()
-    out = os.path.join(R, "figures", "q2_stage_ablation.png")
+    out = os.path.join(args.out_dir, "q2_stage_ablation.png")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, facecolor="white")
     print(f"Wrote {out}")
 

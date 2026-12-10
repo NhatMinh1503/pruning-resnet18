@@ -37,11 +37,19 @@ Usage
     python pruning/bn_recalib.py --checkpoint {CK}/resnet18_baseline.pt --data-dir /content/data
     python pruning/bn_recalib.py --checkpoint ... --sweep        # + n_calib sweep
     python pruning/bn_recalib.py --checkpoint ... --calib-clean --csv results/bn_recalib_clean.csv
+    python pruning/bn_recalib.py --checkpoint ... --train-batches 2,3,4   # same calib images as the CSVs
     python pruning/bn_recalib.py --random-init --smoke           # pipeline test, fake data
 
 Data: uses torchvision CIFAR10 when the dataset is complete. If it is not
 (e.g. a half-downloaded tar), it falls back to reading whatever
 cifar-10-batches-py/data_batch_* and test_batch files can be unpickled.
+
+Exact reproduction of the committed CSVs: bn_recalib*.csv and bn_aware*.csv
+were computed with a calibration pool of data_batch_2-4 only (30,000 images;
+the local dataset copy was incomplete). The 2000 calibration images are a
+fixed random subset (seed 42) OF THAT POOL, so on a complete dataset add
+`--train-batches 2,3,4` to draw exactly the same images. Without it the pool
+is all 50,000 images (a different subset; expect small differences).
 """
 import argparse
 import copy
@@ -124,19 +132,31 @@ def _readable(files):
     return ok
 
 
-def get_datasets(data_dir, smoke=False, aug=False):
+def get_datasets(data_dir, smoke=False, aug=False, train_batches=None):
     """(train_set, test_set). The test set always uses the test transform; the
     calibration (train) set uses it too, unless aug=True (RandomCrop + Flip,
-    i.e. the same images the BN statistics were collected on during training)."""
+    i.e. the same images the BN statistics were collected on during training).
+
+    train_batches: e.g. [2, 3, 4] -> calibration pool = only those
+    data_batch_N files (in that order), as in the committed results."""
     tf = T.Compose([T.ToTensor(), T.Normalize(CIFAR10_MEAN, CIFAR10_STD)])
     train_tf = T.Compose([T.RandomCrop(32, padding=4), T.RandomHorizontalFlip(),
                           T.ToTensor(), T.Normalize(CIFAR10_MEAN, CIFAR10_STD)]) if aug else tf
     if smoke:
-        return (torchvision.datasets.FakeData(512, (3, 32, 32), 10, tf, random_offset=0),
-                torchvision.datasets.FakeData(256, (3, 32, 32), 10, tf, random_offset=1000))
+        return (torchvision.datasets.FakeData(256, (3, 32, 32), 10, train_tf, random_offset=0),
+                torchvision.datasets.FakeData(128, (3, 32, 32), 10, tf, random_offset=1000))
     root = os.path.join(data_dir, "cifar-10-batches-py")
     # download only when nothing is there yet (a broken local copy -> raw fallback)
     download = not os.path.isdir(root)
+    if train_batches:
+        if download:  # fetch + extract once, then read the pickles directly
+            torchvision.datasets.CIFAR10(data_dir, train=False, download=True)
+        files = [os.path.join(root, f"data_batch_{int(b)}") for b in train_batches]
+        test_file = os.path.join(root, "test_batch")
+        if _readable(files + [test_file]) != files + [test_file]:
+            sys.exit(f"--train-batches: cannot read {[os.path.basename(f) for f in files]} + test_batch")
+        print(f"  calibration pool: {[os.path.basename(f) for f in files]}")
+        return _RawCIFAR(files, train_tf), _RawCIFAR([test_file], tf)
     try:
         return (torchvision.datasets.CIFAR10(data_dir, train=True, download=download, transform=train_tf),
                 torchvision.datasets.CIFAR10(data_dir, train=False, download=download, transform=tf))
@@ -195,6 +215,9 @@ def parse_args():
                         "augmented ones; this lowers even the dense model by ~1.5 pts")
     p.add_argument("--sweep", action="store_true", help="also sweep n_calib at 0.9 / 0.5")
     p.add_argument("--csv", default=os.path.join(REPO_ROOT, "results", "bn_recalib.csv"))
+    p.add_argument("--train-batches", default=None,
+                   help="calibration pool = only these data_batch files, e.g. 2,3,4 "
+                        "(reproduces the committed CSVs exactly; default: all 5)")
     p.add_argument("--smoke", action="store_true", help="fake data")
     return p.parse_args()
 
@@ -208,7 +231,9 @@ def main():
         load_weights(base, args.checkpoint)
     base.eval()
 
-    train_set, test_set = get_datasets(args.data_dir, args.smoke, aug=not args.calib_clean)
+    batches = args.train_batches.split(",") if args.train_batches else None
+    train_set, test_set = get_datasets(args.data_dir, args.smoke, aug=not args.calib_clean,
+                                       train_batches=batches)
     test_loader = torch.utils.data.DataLoader(test_set, batch_size=256, shuffle=False)
     n_calib = min(args.n_calib, len(train_set))
     cal = calib_loader(train_set, n_calib)

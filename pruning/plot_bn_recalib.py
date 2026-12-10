@@ -5,7 +5,9 @@ results/accuracy_structured.csv (structured fine-tune, seed 42);
 writes results/figures/q3_bn_recalib.png.
 
     python pruning/plot_bn_recalib.py
+    python pruning/plot_bn_recalib.py --out-dir /tmp/figs   # smoke test: leave results/ untouched
 """
+import argparse
 import os
 
 import matplotlib
@@ -21,10 +23,19 @@ RAW = "#8f8f8a"                                       # neutral: the starting po
 BN, FT = "#2a78d6", "#eb6834"                         # categorical slots 1, 2
 
 
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--results-dir", default=R, help="folder with the input CSVs (default: results/)")
+    p.add_argument("--out-dir", default=os.path.join(R, "figures"),
+                   help="folder for the PNG (default: results/figures/)")
+    return p.parse_args()
+
+
 def main():
-    bn = pd.read_csv(os.path.join(R, "bn_recalib.csv"))
-    acc = pd.read_csv(os.path.join(R, "accuracy.csv"))
-    st = os.path.join(R, "accuracy_structured.csv")  # Khang, structured fine-tune (seed 42)
+    args = parse_args()
+    bn = pd.read_csv(os.path.join(args.results_dir, "bn_recalib.csv"))
+    acc = pd.read_csv(os.path.join(args.results_dir, "accuracy.csv"))
+    st = os.path.join(args.results_dir, "accuracy_structured.csv")  # Khang, structured fine-tune (seed 42)
     if os.path.exists(st):
         acc = pd.concat([acc, pd.read_csv(st).query("method == 'structured'")])
     base = float(bn.query("method == 'baseline'").acc_raw.iloc[0])
@@ -77,7 +88,7 @@ def main():
     fig.suptitle("BN re-calibration only (no weight update) vs fine-tuning, ResNet-18 / CIFAR-10",
                  fontsize=11, color=INK, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0.07, 1, 0.95))
-    out = os.path.join(R, "figures", "q3_bn_recalib.png")
+    out = os.path.join(args.out_dir, "q3_bn_recalib.png")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out)
     print(f"Wrote {out}")

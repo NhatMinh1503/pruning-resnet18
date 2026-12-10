@@ -19,8 +19,16 @@ Usage
     # speed only, no dataset and no checkpoint (accuracy columns stay empty)
     python pruning/run_structured.py --random-init
 
+    # raw accuracy only (no fine-tune) -> results/structured_raw.csv (committed)
+    python pruning/run_structured.py --checkpoint {CK}/resnet18_baseline.pt \
+        --data-dir /content/data --ckpt-dir /content/struct_raw --ft-epochs 0 \
+        --csv results/structured_raw.csv
+
     # pipeline test on CPU with fake data
     python pruning/run_structured.py --random-init --smoke
+
+The Q5 fine-tune that is reported (3 seeds) was run by Khang with
+training/finetune_structured.py, which uses this file's channel_prune().
 """
 import argparse
 import csv
@@ -96,7 +104,7 @@ def main():
     device = get_device()
     ratios = [round(float(r), 2) for r in args.ratios.split(",")]
     if args.smoke:
-        args.ft_epochs = 1
+        args.ft_epochs = min(args.ft_epochs, 1)
 
     base = build_model()
     if args.checkpoint:

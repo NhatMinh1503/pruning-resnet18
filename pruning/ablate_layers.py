@@ -18,6 +18,9 @@ Output: results/ablation_layers.csv
 
 Usage (needs the CIFAR-10 test set; downloaded to --data-dir on first run):
     python pruning/ablate_layers.py --checkpoint path/to/resnet18_baseline.pt
+
+    # pipeline test: untrained model + fake data (numbers are NOT meaningful)
+    python pruning/ablate_layers.py --random-init --smoke --csv /tmp/ablation_layers.csv
 """
 import argparse
 import csv
@@ -43,11 +46,15 @@ SMALL = {
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--checkpoint", required=True, help="path to resnet18_baseline.pt")
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--checkpoint", help="path to resnet18_baseline.pt")
+    src.add_argument("--random-init", action="store_true",
+                     help="untrained model (pipeline test only)")
     p.add_argument("--data-dir", default=os.path.join(REPO_ROOT, "data"))
     p.add_argument("--sparsities", default="0.8,0.9")
     p.add_argument("--csv", default=os.path.join(REPO_ROOT, "results", "ablation_layers.csv"))
     p.add_argument("--num-workers", type=int, default=2)
+    p.add_argument("--smoke", action="store_true", help="fake data (pipeline test only)")
     return p.parse_args()
 
 
@@ -85,8 +92,11 @@ def main() -> None:
     device = pick_device()
     sparsities = [round(float(s), 2) for s in args.sparsities.split(",")]
 
-    _, test_loader = get_loaders(args.data_dir, num_workers=args.num_workers, seed=SEED)
-    base = load_weights(build_model(), args.checkpoint)
+    _, test_loader = get_loaders(args.data_dir, num_workers=args.num_workers,
+                                 smoke=args.smoke, seed=SEED)
+    base = build_model()
+    if args.checkpoint:
+        load_weights(base, args.checkpoint)
     acc_base = evaluate(base.to(device), test_loader, device)
     print(f"device={device} baseline acc={acc_base:.2f}%\n")
     base.cpu()

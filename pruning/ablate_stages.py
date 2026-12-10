@@ -22,6 +22,9 @@ Output: results/ablation_stages.csv
 
 Usage:
     python pruning/ablate_stages.py --checkpoint path/to/resnet18_baseline.pt
+
+    # pipeline test: untrained model + fake data (numbers are NOT meaningful)
+    python pruning/ablate_stages.py --random-init --smoke --csv /tmp/ablation_stages.csv
 """
 import argparse
 import csv
@@ -43,7 +46,10 @@ STAGES = ["layer1", "layer2", "layer3", "layer4"]
 
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--checkpoint", required=True, help="path to resnet18_baseline.pt")
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--checkpoint", help="path to resnet18_baseline.pt")
+    src.add_argument("--random-init", action="store_true",
+                     help="untrained model (pipeline test only)")
     p.add_argument("--data-dir", default=os.path.join(REPO_ROOT, "data"))
     p.add_argument("--sparsities", default="0.8,0.9")
     p.add_argument("--csv", default=os.path.join(REPO_ROOT, "results", "ablation_stages.csv"))
@@ -83,7 +89,9 @@ def main():
     sparsities = [round(float(x), 2) for x in args.sparsities.split(",")]
     _, test_loader = get_loaders(args.data_dir, num_workers=args.num_workers,
                                  smoke=args.smoke, seed=SEED)
-    base = load_weights(build_model(), args.checkpoint)
+    base = build_model()
+    if args.checkpoint:
+        load_weights(base, args.checkpoint)
     acc_base = evaluate(base.to(device), test_loader, device)
     base.cpu()
     print(f"device={device} baseline acc={acc_base:.2f}%\n")
